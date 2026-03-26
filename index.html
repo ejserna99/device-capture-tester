@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Device Capture Tester</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['Outfit', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            surface: { 900: '#0a0e17', 800: '#111827', 700: '#1a2236', 600: '#243049' },
+            accent: { DEFAULT: '#22d3ee', dim: '#0e7490', bright: '#67e8f9', glow: 'rgba(34,211,238,0.15)' },
+            success: '#34d399',
+            warn: '#fbbf24',
+            fail: '#f87171',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: 'Outfit', sans-serif; background: #0a0e17; }
+    .font-mono { font-family: 'JetBrains Mono', monospace; }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #111827; }
+    ::-webkit-scrollbar-thumb { background: #243049; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #0e7490; }
+
+    /* Glow card */
+    .glow-card {
+      background: linear-gradient(135deg, rgba(26,34,54,0.9), rgba(17,24,39,0.95));
+      border: 1px solid rgba(34,211,238,0.12);
+      backdrop-filter: blur(10px);
+      transition: all 0.3s ease;
+    }
+    .glow-card:hover {
+      border-color: rgba(34,211,238,0.3);
+      box-shadow: 0 0 30px rgba(34,211,238,0.08);
+    }
+
+    /* Value pill */
+    .value-pill {
+      background: rgba(34,211,238,0.08);
+      border: 1px solid rgba(34,211,238,0.15);
+      transition: all 0.25s ease;
+    }
+    .value-pill:hover {
+      background: rgba(34,211,238,0.14);
+      border-color: rgba(34,211,238,0.3);
+    }
+
+    /* Status dot animation */
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(0.85); }
+    }
+    .status-dot { animation: pulse-dot 2s ease-in-out infinite; }
+
+    /* Fade in */
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .fade-up {
+      opacity: 0;
+      animation: fadeUp 0.5s ease forwards;
+    }
+
+    /* Hero glow */
+    .hero-glow {
+      background: radial-gradient(ellipse 600px 300px at 50% 0%, rgba(34,211,238,0.08) 0%, transparent 70%);
+    }
+
+    /* Grid pattern */
+    .grid-bg {
+      background-image:
+        linear-gradient(rgba(34,211,238,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(34,211,238,0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+    }
+
+    /* Category icon bg */
+    .cat-icon {
+      background: linear-gradient(135deg, rgba(34,211,238,0.15), rgba(34,211,238,0.05));
+      border: 1px solid rgba(34,211,238,0.2);
+    }
+
+    /* Copy toast */
+    .toast {
+      transition: all 0.3s ease;
+      transform: translateY(20px);
+      opacity: 0;
+    }
+    .toast.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    /* JSON modal */
+    .modal-backdrop {
+      background: rgba(0,0,0,0.7);
+      backdrop-filter: blur(4px);
+    }
+  </style>
+</head>
+<body class="min-h-screen text-gray-200 grid-bg">
+
+  <!-- Hero glow -->
+  <div class="hero-glow fixed inset-x-0 top-0 h-96 pointer-events-none z-0"></div>
+
+  <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+
+    <!-- Header -->
+    <header class="text-center mb-12 fade-up" style="animation-delay:0.1s">
+      <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-accent/10 border border-accent/20 text-accent text-sm font-mono mb-6">
+        <span class="w-2 h-2 rounded-full bg-accent status-dot"></span>
+        LIVE CAPTURE
+      </div>
+      <h1 class="text-4xl sm:text-5xl lg:text-6xl font-display font-800 text-white tracking-tight mb-4">
+        Device <span class="text-accent">Capture</span> Tester
+      </h1>
+      <p class="text-gray-400 text-lg max-w-2xl mx-auto leading-relaxed">
+        Visualización en tiempo real de todos los datos del dispositivo que se pueden capturar desde el navegador del usuario.
+      </p>
+    </header>
+
+    <!-- Stats bar -->
+    <div id="stats-bar" class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-10 fade-up" style="animation-delay:0.2s">
+      <div class="glow-card rounded-xl p-4 text-center">
+        <div class="text-2xl font-bold text-white font-mono" id="stat-total">0</div>
+        <div class="text-xs text-gray-500 uppercase tracking-wider mt-1">Campos totales</div>
+      </div>
+      <div class="glow-card rounded-xl p-4 text-center">
+        <div class="text-2xl font-bold text-success font-mono" id="stat-captured">0</div>
+        <div class="text-xs text-gray-500 uppercase tracking-wider mt-1">Capturados</div>
+      </div>
+      <div class="glow-card rounded-xl p-4 text-center">
+        <div class="text-2xl font-bold text-warn font-mono" id="stat-partial">0</div>
+        <div class="text-xs text-gray-500 uppercase tracking-wider mt-1">No disponible</div>
+      </div>
+      <div class="glow-card rounded-xl p-4 text-center">
+        <div class="text-2xl font-bold text-fail font-mono" id="stat-permission">0</div>
+        <div class="text-xs text-gray-500 uppercase tracking-wider mt-1">Requiere permiso</div>
+      </div>
+    </div>
+
+    <!-- Action buttons -->
+    <div class="flex flex-wrap justify-center gap-3 mb-10 fade-up" style="animation-delay:0.3s">
+      <button onclick="refreshAll()" class="px-5 py-2.5 bg-accent/15 border border-accent/30 text-accent rounded-lg font-medium text-sm hover:bg-accent/25 transition-all flex items-center gap-2">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+        Recapturar todo
+      </button>
+      <button onclick="exportJSON()" class="px-5 py-2.5 bg-surface-700 border border-gray-700 text-gray-300 rounded-lg font-medium text-sm hover:border-gray-600 transition-all flex items-center gap-2">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/></svg>
+        Ver JSON completo
+      </button>
+      <button onclick="copyAll()" class="px-5 py-2.5 bg-surface-700 border border-gray-700 text-gray-300 rounded-lg font-medium text-sm hover:border-gray-600 transition-all flex items-center gap-2">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+        Copiar todo
+      </button>
+      <button onclick="requestGeolocation()" class="px-5 py-2.5 bg-surface-700 border border-gray-700 text-gray-300 rounded-lg font-medium text-sm hover:border-gray-600 transition-all flex items-center gap-2">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        Solicitar geolocalización
+      </button>
+    </div>
+
+    <!-- Cards grid -->
+    <div id="cards-container" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+    </div>
+
+  </div>
+
+  <!-- JSON Modal -->
+  <div id="json-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-surface-800 border border-gray-700 rounded-2xl max-w-3xl w-full max-h-[80vh] flex flex-col shadow-2xl">
+      <div class="flex items-center justify-between p-5 border-b border-gray-700">
+        <h3 class="text-lg font-display font-bold text-white">JSON — Payload de ejemplo para API</h3>
+        <button onclick="closeModal()" class="text-gray-500 hover:text-gray-300 transition-colors">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <pre id="json-content" class="p-5 overflow-auto text-sm font-mono text-accent/90 leading-relaxed flex-1"></pre>
+      <div class="p-4 border-t border-gray-700 flex justify-end gap-3">
+        <button onclick="copyJSON()" class="px-4 py-2 bg-accent/15 border border-accent/30 text-accent rounded-lg text-sm font-medium hover:bg-accent/25 transition-all">Copiar JSON</button>
+        <button onclick="closeModal()" class="px-4 py-2 bg-surface-700 border border-gray-700 text-gray-300 rounded-lg text-sm font-medium hover:border-gray-600 transition-all">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-3 bg-surface-700 border border-accent/30 text-accent rounded-xl text-sm font-mono shadow-lg">
+    Copiado al portapapeles
+  </div>
+
+  <script>
+    // =====================================================
+    // DATA CAPTURE FUNCTIONS
+    // =====================================================
+
+    const capturedData = {};
+
+    function parseBrowser(ua) {
+      if (!ua) return 'Unknown';
+      if (ua.includes('Edg/')) return 'Microsoft Edge';
+      if (ua.includes('OPR') || ua.includes('Opera')) return 'Opera';
+      if (ua.includes('SamsungBrowser')) return 'Samsung Internet';
+      if (ua.includes('Firefox')) return 'Mozilla Firefox';
+      if (ua.includes('Chrome')) return 'Google Chrome';
+      if (ua.includes('Safari')) return 'Safari';
+      return 'Unknown';
+    }
+
+    function parseBrowserVersion(ua) {
+      if (!ua) return 'N/A';
+      let match;
+      if (ua.includes('Edg/')) { match = ua.match(/Edg\/([\d.]+)/); }
+      else if (ua.includes('OPR')) { match = ua.match(/OPR\/([\d.]+)/); }
+      else if (ua.includes('SamsungBrowser')) { match = ua.match(/SamsungBrowser\/([\d.]+)/); }
+      else if (ua.includes('Firefox')) { match = ua.match(/Firefox\/([\d.]+)/); }
+      else if (ua.includes('Chrome')) { match = ua.match(/Chrome\/([\d.]+)/); }
+      else if (ua.includes('Version')) { match = ua.match(/Version\/([\d.]+)/); }
+      return match ? match[1] : 'N/A';
+    }
+
+    function parseOS(ua) {
+      if (!ua) return 'Unknown';
+      if (/Windows NT 10/.test(ua)) return ua.includes('Windows NT 10.0') ? 'Windows 10/11' : 'Windows 10';
+      if (/Windows NT 6.3/.test(ua)) return 'Windows 8.1';
+      if (/Windows NT 6.2/.test(ua)) return 'Windows 8';
+      if (/Windows NT 6.1/.test(ua)) return 'Windows 7';
+      if (/Mac OS X/.test(ua)) {
+        const v = ua.match(/Mac OS X ([\d_]+)/);
+        return v ? 'macOS ' + v[1].replace(/_/g, '.') : 'macOS';
+      }
+      if (/CrOS/.test(ua)) return 'ChromeOS';
+      if (/Android/.test(ua)) {
+        const v = ua.match(/Android ([\d.]+)/);
+        return v ? 'Android ' + v[1] : 'Android';
+      }
+      if (/iPhone|iPad|iPod/.test(ua)) {
+        const v = ua.match(/OS ([\d_]+)/);
+        return v ? 'iOS ' + v[1].replace(/_/g, '.') : 'iOS';
+      }
+      if (/Linux/.test(ua)) return 'Linux';
+      return 'Unknown';
+    }
+
+    function getDeviceType() {
+      const ua = navigator.userAgent;
+      if (/iPad|Android(?!.*Mobile)|Tablet/i.test(ua)) return 'Tablet';
+      if (/Mobile|iPhone|iPod|Android.*Mobile|webOS|BlackBerry|Opera Mini|IEMobile/i.test(ua)) return 'Mobile';
+      return 'Desktop';
+    }
+
+    function getDeviceModel() {
+      const ua = navigator.userAgent;
+      // Android
+      if (/Android/.test(ua)) {
+        const match = ua.match(/;\s*([^;)]+)\s*Build\//);
+        if (match) return match[1].trim();
+        const alt = ua.match(/Android[\d.\s]+;\s*([^;)]+)/);
+        if (alt) return alt[1].trim();
+      }
+      // iOS
+      if (/iPhone/.test(ua)) return 'iPhone (model estimated by screen)';
+      if (/iPad/.test(ua)) return 'iPad (model estimated by screen)';
+      if (/Macintosh/.test(ua)) return 'Mac';
+      if (/Windows/.test(ua)) return 'PC (Windows)';
+      if (/Linux/.test(ua)) return 'PC (Linux)';
+      return 'Unknown';
+    }
+
+    function getRenderEngine() {
+      const ua = navigator.userAgent;
+      if (ua.includes('Gecko/')) {
+        if (ua.includes('like Gecko')) {
+          if (ua.includes('AppleWebKit')) return 'WebKit/Blink';
+        }
+        return 'Gecko';
+      }
+      if (ua.includes('AppleWebKit')) return 'WebKit';
+      return 'Unknown';
+    }
+
+    function getConnectionInfo() {
+      const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      if (!conn) return { type: 'Not supported', downlink: 'N/A', saveData: 'N/A', effectiveType: 'N/A' };
+      return {
+        type: conn.type || 'N/A',
+        downlink: conn.downlink ? conn.downlink + ' Mbps' : 'N/A',
+        saveData: conn.saveData !== undefined ? (conn.saveData ? 'Yes' : 'No') : 'N/A',
+        effectiveType: conn.effectiveType || 'N/A'
+      };
+    }
+
+    function getOrientation() {
+      if (screen.orientation) return screen.orientation.type.replace(/-primary|-secondary/g, '');
+      return window.innerHeight > window.innerWidth ? 'portrait' : 'landscape';
+    }
+
+    function getTouchSupport() {
+      const maxPoints = navigator.maxTouchPoints || 0;
+      const hasTouch = 'ontouchstart' in window || maxPoints > 0;
+      return { supported: hasTouch, maxPoints };
+    }
+
+    function getUTMParams() {
+      const params = new URLSearchParams(window.location.search);
+      return {
+        source: params.get('utm_source') || '(not set)',
+        medium: params.get('utm_medium') || '(not set)',
+        campaign: params.get('utm_campaign') || '(not set)',
+        term: params.get('utm_term') || '(not set)',
+        content: params.get('utm_content') || '(not set)'
+      };
+    }
+
+    // =====================================================
+    // CAPTURE ALL DATA
+    // =====================================================
+
+    function captureAll() {
+      const ua = navigator.userAgent;
+      const conn = getConnectionInfo();
+      const touch = getTouchSupport();
+      const utm = getUTMParams();
+
+      const categories = [
+        {
+          id: 'browser',
+          title: 'Navegador',
+          icon: '🌐',
+          description: 'Información del navegador web',
+          fields: [
+            { sf: 'Browser__c', label: 'Nombre del navegador', value: parseBrowser(ua), status: 'ok' },
+            { sf: 'Browser_Version__c', label: 'Versión del navegador', value: parseBrowserVersion(ua), status: 'ok' },
+            { sf: '—', label: 'Motor de renderizado', value: getRenderEngine(), status: 'ok' },
+            { sf: 'User_Agent__c', label: 'User Agent completo', value: ua, status: 'ok', long: true },
+            { sf: '—', label: 'Cookies habilitadas', value: navigator.cookieEnabled ? 'Sí' : 'No', status: 'ok' },
+            { sf: 'Browser_Language__c', label: 'Idioma del navegador', value: navigator.language, status: 'ok' },
+            { sf: '—', label: 'Idiomas preferidos', value: (navigator.languages || []).join(', ') || 'N/A', status: navigator.languages ? 'ok' : 'na' },
+            { sf: '—', label: 'Do Not Track', value: navigator.doNotTrack === '1' ? 'Activado' : (navigator.doNotTrack === '0' ? 'Desactivado' : 'No configurado'), status: 'ok' },
+          ]
+        },
+        {
+          id: 'device',
+          title: 'Sistema Operativo y Dispositivo',
+          icon: '💻',
+          description: 'Información del hardware y SO',
+          fields: [
+            { sf: 'Operating_System__c', label: 'Sistema operativo', value: parseOS(ua), status: 'ok' },
+            { sf: 'Device_Type__c', label: 'Tipo de dispositivo', value: getDeviceType(), status: 'ok' },
+            { sf: 'Device_Model__c', label: 'Modelo del dispositivo', value: getDeviceModel(), status: 'ok' },
+            { sf: 'Platform__c', label: 'Plataforma', value: navigator.userAgentData?.platform || navigator.platform || 'N/A', status: 'ok' },
+            { sf: 'CPU_Cores__c', label: 'Núcleos del procesador', value: navigator.hardwareConcurrency ? navigator.hardwareConcurrency.toString() : 'N/A', status: navigator.hardwareConcurrency ? 'ok' : 'na' },
+            { sf: 'Device_Memory_GB__c', label: 'Memoria RAM estimada', value: navigator.deviceMemory ? navigator.deviceMemory + ' GB' : 'No soportado en este navegador', status: navigator.deviceMemory ? 'ok' : 'na' },
+            { sf: '—', label: 'Es dispositivo móvil (userAgentData)', value: navigator.userAgentData?.mobile !== undefined ? (navigator.userAgentData.mobile ? 'Sí' : 'No') : 'API no disponible', status: navigator.userAgentData?.mobile !== undefined ? 'ok' : 'na' },
+          ]
+        },
+        {
+          id: 'screen',
+          title: 'Pantalla y Visualización',
+          icon: '🖥️',
+          description: 'Resolución, densidad y orientación',
+          fields: [
+            { sf: 'Screen_Resolution__c', label: 'Resolución de pantalla', value: screen.width + 'x' + screen.height, status: 'ok' },
+            { sf: '—', label: 'Tamaño de ventana', value: window.innerWidth + 'x' + window.innerHeight, status: 'ok' },
+            { sf: '—', label: 'Resolución disponible', value: screen.availWidth + 'x' + screen.availHeight, status: 'ok' },
+            { sf: '—', label: 'Profundidad de color', value: screen.colorDepth + ' bits', status: 'ok' },
+            { sf: 'Pixel_Ratio__c', label: 'Densidad de píxeles (DPR)', value: window.devicePixelRatio + 'x', status: 'ok' },
+            { sf: '—', label: 'Orientación', value: getOrientation(), status: 'ok' },
+            { sf: 'Touch_Support__c', label: 'Soporte táctil', value: touch.supported ? 'Sí (' + touch.maxPoints + ' puntos)' : 'No', status: 'ok' },
+          ]
+        },
+        {
+          id: 'network',
+          title: 'Red y Conexión',
+          icon: '📡',
+          description: 'Estado de conectividad y tipo de red',
+          fields: [
+            { sf: '—', label: 'Estado de conexión', value: navigator.onLine ? 'En línea' : 'Sin conexión', status: 'ok' },
+            { sf: 'Connection_Type__c', label: 'Tipo de conexión', value: conn.effectiveType !== 'N/A' ? conn.effectiveType : conn.type, status: conn.type !== 'Not supported' ? 'ok' : 'na' },
+            { sf: '—', label: 'Velocidad estimada (downlink)', value: conn.downlink, status: conn.downlink !== 'N/A' ? 'ok' : 'na' },
+            { sf: '—', label: 'Modo ahorro de datos', value: conn.saveData, status: conn.saveData !== 'N/A' ? 'ok' : 'na' },
+          ]
+        },
+        {
+          id: 'location',
+          title: 'Ubicación y Zona Horaria',
+          icon: '📍',
+          description: 'Zona horaria y geolocalización',
+          fields: [
+            { sf: 'Timezone__c', label: 'Zona horaria', value: Intl.DateTimeFormat().resolvedOptions().timeZone, status: 'ok' },
+            { sf: '—', label: 'Offset UTC', value: 'UTC' + (new Date().getTimezoneOffset() > 0 ? '-' : '+') + Math.abs(new Date().getTimezoneOffset() / 60), status: 'ok' },
+            { sf: '—', label: 'Hora local del dispositivo', value: new Date().toLocaleString(), status: 'ok' },
+            { sf: '—', label: 'Geolocalización (latitud)', value: 'Requiere permiso del usuario', status: 'permission', id: 'geo-lat' },
+            { sf: '—', label: 'Geolocalización (longitud)', value: 'Requiere permiso del usuario', status: 'permission', id: 'geo-lng' },
+            { sf: '—', label: 'Precisión geolocalización', value: 'Requiere permiso del usuario', status: 'permission', id: 'geo-acc' },
+          ]
+        },
+        {
+          id: 'referral',
+          title: 'Referencia y Comportamiento',
+          icon: '🔗',
+          description: 'Fuente de tráfico y parámetros UTM',
+          fields: [
+            { sf: 'Referrer_URL__c', label: 'URL de referencia', value: document.referrer || '(directo / sin referencia)', status: 'ok' },
+            { sf: 'Landing_Page__c', label: 'Página de aterrizaje', value: window.location.pathname, status: 'ok', long: true },
+            { sf: '—', label: 'URL completa', value: window.location.href, status: 'ok', long: true },
+            { sf: 'UTM_Source__c', label: 'UTM Source', value: utm.source, status: utm.source !== '(not set)' ? 'ok' : 'na' },
+            { sf: 'UTM_Medium__c', label: 'UTM Medium', value: utm.medium, status: utm.medium !== '(not set)' ? 'ok' : 'na' },
+            { sf: 'UTM_Campaign__c', label: 'UTM Campaign', value: utm.campaign, status: utm.campaign !== '(not set)' ? 'ok' : 'na' },
+            { sf: '—', label: 'UTM Term', value: utm.term, status: utm.term !== '(not set)' ? 'ok' : 'na' },
+            { sf: '—', label: 'UTM Content', value: utm.content, status: utm.content !== '(not set)' ? 'ok' : 'na' },
+          ]
+        },
+      ];
+
+      // Store for export
+      categories.forEach(cat => {
+        cat.fields.forEach(f => {
+          if (f.sf && f.sf !== '—') {
+            capturedData[f.sf] = f.value;
+          }
+        });
+      });
+
+      return categories;
+    }
+
+    // =====================================================
+    // RENDER UI
+    // =====================================================
+
+    function statusBadge(status) {
+      const map = {
+        ok: { color: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30', text: 'Capturado' },
+        na: { color: 'bg-amber-500/20 text-amber-400 border-amber-500/30', text: 'No disponible' },
+        permission: { color: 'bg-rose-500/20 text-rose-400 border-rose-500/30', text: 'Requiere permiso' },
+      };
+      const s = map[status] || map.na;
+      return `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold uppercase tracking-wider border ${s.color}">${s.text}</span>`;
+    }
+
+    function renderCards(categories) {
+      const container = document.getElementById('cards-container');
+      container.innerHTML = '';
+
+      let totalFields = 0, captured = 0, notAvailable = 0, needsPermission = 0;
+
+      categories.forEach((cat, ci) => {
+        cat.fields.forEach(f => {
+          totalFields++;
+          if (f.status === 'ok') captured++;
+          else if (f.status === 'na') notAvailable++;
+          else if (f.status === 'permission') needsPermission++;
+        });
+
+        const card = document.createElement('div');
+        card.className = `glow-card rounded-2xl overflow-hidden fade-up ${cat.id === 'referral' || cat.id === 'browser' ? 'md:col-span-2 xl:col-span-2' : ''}`;
+        card.style.animationDelay = `${0.3 + ci * 0.1}s`;
+
+        let fieldsHTML = '';
+        cat.fields.forEach(f => {
+          const sfBadge = f.sf !== '—'
+            ? `<span class="font-mono text-[10px] text-accent/50 bg-accent/5 px-1.5 py-0.5 rounded">${f.sf}</span>`
+            : '';
+
+          const valueClass = f.long ? 'break-all text-xs' : 'text-sm';
+
+          fieldsHTML += `
+            <div class="group px-5 py-3 border-b border-gray-800/50 last:border-b-0 hover:bg-white/[0.02] transition-colors">
+              <div class="flex items-start justify-between gap-3 mb-1.5">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-sm text-gray-400">${f.label}</span>
+                  ${sfBadge}
+                </div>
+                ${statusBadge(f.status)}
+              </div>
+              <div class="value-pill rounded-lg px-3 py-2 ${valueClass} font-mono text-white/90" ${f.id ? `id="${f.id}"` : ''}>
+                ${escapeHtml(f.value)}
+              </div>
+            </div>
+          `;
+        });
+
+        const okCount = cat.fields.filter(f => f.status === 'ok').length;
+        const totalCat = cat.fields.length;
+
+        card.innerHTML = `
+          <div class="px-5 py-4 border-b border-gray-800/50 flex items-center gap-3">
+            <div class="cat-icon w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0">${cat.icon}</div>
+            <div class="flex-1 min-w-0">
+              <h2 class="text-base font-display font-bold text-white">${cat.title}</h2>
+              <p class="text-xs text-gray-500">${cat.description}</p>
+            </div>
+            <div class="text-right shrink-0">
+              <span class="font-mono text-sm font-bold ${okCount === totalCat ? 'text-emerald-400' : 'text-amber-400'}">${okCount}/${totalCat}</span>
+            </div>
+          </div>
+          ${fieldsHTML}
+        `;
+
+        container.appendChild(card);
+      });
+
+      document.getElementById('stat-total').textContent = totalFields;
+      document.getElementById('stat-captured').textContent = captured;
+      document.getElementById('stat-partial').textContent = notAvailable;
+      document.getElementById('stat-permission').textContent = needsPermission;
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    // =====================================================
+    // ACTIONS
+    // =====================================================
+
+    function refreshAll() {
+      const data = captureAll();
+      renderCards(data);
+    }
+
+    function requestGeolocation() {
+      if (!navigator.geolocation) {
+        showToast('Geolocalización no soportada en este navegador');
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          const lat = pos.coords.latitude.toFixed(6);
+          const lng = pos.coords.longitude.toFixed(6);
+          const acc = pos.coords.accuracy.toFixed(1) + ' metros';
+
+          const latEl = document.getElementById('geo-lat');
+          const lngEl = document.getElementById('geo-lng');
+          const accEl = document.getElementById('geo-acc');
+
+          if (latEl) latEl.textContent = lat;
+          if (lngEl) lngEl.textContent = lng;
+          if (accEl) accEl.textContent = acc;
+
+          // Update badges
+          [latEl, lngEl, accEl].forEach(el => {
+            if (el) {
+              const badge = el.closest('.group')?.querySelector('.border');
+              if (badge) {
+                badge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold uppercase tracking-wider border bg-emerald-500/20 text-emerald-400 border-emerald-500/30';
+                badge.textContent = 'Capturado';
+              }
+            }
+          });
+
+          capturedData['Geolocation_Lat'] = lat;
+          capturedData['Geolocation_Lng'] = lng;
+
+          showToast('Geolocalización capturada correctamente');
+        },
+        err => {
+          showToast('Permiso denegado o error: ' + err.message);
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    }
+
+    function buildPayloadJSON() {
+      return JSON.stringify({
+        device_info: {
+          Browser__c: capturedData['Browser__c'] || '',
+          Browser_Version__c: capturedData['Browser_Version__c'] || '',
+          Operating_System__c: capturedData['Operating_System__c'] || '',
+          Device_Type__c: capturedData['Device_Type__c'] || '',
+          Device_Model__c: capturedData['Device_Model__c'] || '',
+          Screen_Resolution__c: capturedData['Screen_Resolution__c'] || '',
+          Pixel_Ratio__c: capturedData['Pixel_Ratio__c'] || '',
+          Browser_Language__c: capturedData['Browser_Language__c'] || '',
+          Timezone__c: capturedData['Timezone__c'] || '',
+          Connection_Type__c: capturedData['Connection_Type__c'] || '',
+          Touch_Support__c: capturedData['Touch_Support__c'] || '',
+          Landing_Page__c: capturedData['Landing_Page__c'] || '',
+          Referrer_URL__c: capturedData['Referrer_URL__c'] || '',
+          UTM_Source__c: capturedData['UTM_Source__c'] || '',
+          UTM_Medium__c: capturedData['UTM_Medium__c'] || '',
+          UTM_Campaign__c: capturedData['UTM_Campaign__c'] || '',
+          User_Agent__c: capturedData['User_Agent__c'] || '',
+          CPU_Cores__c: capturedData['CPU_Cores__c'] || '',
+          Device_Memory_GB__c: capturedData['Device_Memory_GB__c'] || '',
+          Platform__c: capturedData['Platform__c'] || '',
+        }
+      }, null, 2);
+    }
+
+    function exportJSON() {
+      const json = buildPayloadJSON();
+      document.getElementById('json-content').textContent = json;
+      const modal = document.getElementById('json-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeModal() {
+      const modal = document.getElementById('json-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function copyJSON() {
+      navigator.clipboard.writeText(buildPayloadJSON()).then(() => showToast('JSON copiado al portapapeles'));
+    }
+
+    function copyAll() {
+      const text = buildPayloadJSON();
+      navigator.clipboard.writeText(text).then(() => showToast('Datos copiados al portapapeles'));
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2500);
+    }
+
+    // =====================================================
+    // INIT
+    // =====================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      refreshAll();
+    });
+
+    // Listen for orientation/resize changes
+    window.addEventListener('resize', () => {
+      clearTimeout(window._resizeTimer);
+      window._resizeTimer = setTimeout(refreshAll, 300);
+    });
+
+    // Listen for online/offline
+    window.addEventListener('online', refreshAll);
+    window.addEventListener('offline', refreshAll);
+  </script>
+
+</body>
+</html>
